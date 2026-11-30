@@ -19,9 +19,10 @@ endif
 
 dicts.tar.zstd: $(DICTS) kalico.timestamp
 	tar -c -v --zstd \
-		--owner build:1000 --group build:1000 --mode u=rwX,go=rX\
+		--owner build:1000 --group build:1000 --mode u=rwX,go=rX \
 		--mtime @$(file < kalico.timestamp) \
 		--no-acls $(if $(SELINUX_SUPPORT),--no-selinux,) --no-xattrs \
+		--format ustar \
 		-f $@ dicts/
 
 containerenv: buildarea.container
