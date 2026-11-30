@@ -1,9 +1,6 @@
 PODMAN=podman
 
-CONFS_DISABLED=ar100
-
-CONFS_EXIST:=$(patsubst kalico/test/configs/%.config,%,$(wildcard kalico/test/configs/*.config))
-CONFS:=$(filter-out $(CONFS_DISABLED),$(CONFS_EXIST))
+CONFS:=$(patsubst kalico/test/configs/%.config,%,$(wildcard kalico/test/configs/*.config))
 
 DICTS:=$(foreach x,$(CONFS),dicts/$x.dict)
 
@@ -11,10 +8,20 @@ KALICO_VERSION:=$(shell git -C $(CURDIR)/kalico describe --always --long --tags)
 
 all: dicts.tar.zstd
 
-dicts.tar.zstd: $(DICTS)
+SHELL=/bin/bash
+
+ifneq ($(wildcard /sys/fs/selinux),)
+  SELINUX_SUPPORT:=y
+else
+  SELINUX_SUPPORT:=
+endif
+
+
+dicts.tar.zstd: $(DICTS) kalico.timestamp
 	tar -c -v --zstd \
-		--owner build:1000 --group build:1000 \
-		--no-acls --no-selinux --no-xattrs \
+		--owner build:1000 --group build:1000 --mode u=rwX,go=rX\
+		--mtime @$(file < kalico.timestamp) \
+		--no-acls $(if $(SELINUX_SUPPORT),--no-selinux,) --no-xattrs \
 		-f $@ dicts/
 
 containerenv: buildarea.container
@@ -40,4 +47,10 @@ dicts/%.dict: kalico/test/configs/%.config | buildarea.container
 %.container: %.container.d/Containerfile
 	$(PODMAN) build $*.container.d --iidfile $@
 
-.PHONY: all containerenv
+%.timestamp: .git/modules/%/HEAD
+	git -C $*  show --no-patch --format=%ct HEAD > $@
+
+clean:
+	rm -f *.container *.timestamp dicts/*.dict dicts.tar.zstd
+
+.PHONY: all containerenv clean
